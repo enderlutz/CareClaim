@@ -305,6 +305,49 @@ All Phase 1 blockers have been resolved. The application is now runnable end-to-
 
 ---
 
+---
+
+### 🔐 PHASE 1.5 — HIPAA / HITECH / CMS Compliance Sprint (NOW — Before First Patient)
+
+**Goal:** Achieve pre-production HIPAA compliance. No real PHI enters the system until CRITICAL and HIGH findings are resolved.
+**Reference:** See [COMPLIANCE.md](COMPLIANCE.md) for full regulation citations, code samples, and finding details.
+
+#### Immediate Fixes (This Week — Days 1–7)
+- [ ] **T-004: Remove debug ADMIN bypass** — scope to `APP_ENV=development` only; add production startup assertion — [dependencies.py](backend/app/core/dependencies.py), [main.py](backend/app/main.py)
+- [ ] **I-001: Remove docker default credentials** — replace `:-ariapassword` with `:?must be set` fail-fast syntax — [docker-compose.yml](docker-compose.yml)
+- [ ] **T-010: Block direct Anthropic API in production** — hard-fail in `get_ai_client()` if `APP_ENV=production` and `USE_BEDROCK=false` — [bedrock_client.py](backend/app/services/bedrock_client.py)
+- [ ] **T-007: PHI redactor** — create `phi_redactor.py`; apply `redact_exception(e)` to all exception log calls in workers and services — [phi_redactor.py](backend/app/services/phi_redactor.py) *(NEW)*
+- [ ] **T-009: JWKS cache TTL** — replace global dict with `JWKSCache` class (24h TTL + asyncio lock) — [security.py](backend/app/core/security.py)
+- [ ] **T-008: TLS 1.2+ enforcement** — create `http_client.py` with `_create_hipaa_client()` factory; use in FHIR + clearinghouse clients — [http_client.py](backend/app/core/http_client.py) *(NEW)*
+- [ ] **T-005: Audit logging coverage** — create `@audit_phi_access` decorator; apply to all PHI endpoints; add `CLAIM_APPROVED`, `CLAIM_VIEW`, `APPEAL_VIEWED`, `AI_CODING_REQUEST` to `AuditAction` enum — [audit_decorator.py](backend/app/core/audit_decorator.py) *(NEW)*
+- [ ] **C-001: Claim approval snapshot** — write immutable `approved_codes_snapshot` + `AuditLog` entry with before/after code diff on every claim approval — [claims.py](backend/app/api/v1/endpoints/claims.py)
+- [ ] **A-003: Chat PHI safety** — apply `phi_minimizer.minimize_for_ai()` to chat messages on backend; add UI disclaimer in `ARIAChat.tsx` — [chat.py](backend/app/api/v1/endpoints/chat.py), [ARIAChat.tsx](frontend/src/components/ARIAChat.tsx)
+
+#### Pre-Launch Fixes (Days 8–30 — Before First Patient Record)
+- [ ] **T-002: Encrypt FHIR secrets** — create `kms_service.py` with KMS envelope encryption; apply on write/read of `fhir_client_secret_enc` — [kms_service.py](backend/app/services/kms_service.py) *(NEW)*
+- [ ] **T-003: AWS Secrets Manager** — add `_load_aws_secrets()` to `config.py`; remove all plaintext credential defaults; use ECS `secrets:` in task definitions — [config.py](backend/app/config.py)
+- [ ] **T-001: Encrypted RDS** — migrate to AWS RDS with CMK encryption; add `?ssl=require` to `DATABASE_URL`; enforce SSL in SQLAlchemy engine — [database.py](backend/app/core/database.py)
+- [ ] **A-001: PHI minimizer for AI** — create `phi_minimizer.py`; strip names/DOBs/MBIs from clinical text before every NLP, coding, and denial predictor AI call — [phi_minimizer.py](backend/app/services/phi_minimizer.py) *(NEW)*
+- [ ] **T-006: Redis security** — configure ElastiCache with AUTH + TLS for production; add Pydantic validator that `REDIS_URL` starts with `rediss://` in production — [celery_app.py](backend/app/workers/celery_app.py)
+- [ ] **I-002: Network segmentation** — add `db-net` (internal) + `backend-net` to docker-compose; PostgreSQL and Redis not reachable from frontend — [docker-compose.yml](docker-compose.yml)
+- [ ] **H-001: Breach detection** — create `anomaly_detection.py` middleware; define per-user hourly thresholds on `/claims`, `/patients`; emit CloudWatch metrics + SNS alerts — [anomaly_detection.py](backend/app/middleware/anomaly_detection.py) *(NEW)*
+- [ ] **BAA — AWS** — sign HIPAA BAA in AWS Artifact console *(Business/Legal)*
+- [ ] **BAA — Waystar** — obtain signed BAA from Waystar clearinghouse *(Business/Legal)*
+- [ ] **BAA — per-agency FHIR** — require signed BAA from each agency before FHIR sync activation *(Business/Legal)*
+
+#### Phase 2 Compliance (Days 30–90)
+- [ ] **C-002: Approved codes migration** — Alembic migration adds `approved_codes_snapshot JSONB` to claims (written once on approval) — [003_approved_codes_snapshot.py](backend/alembic/versions/003_approved_codes_snapshot.py) *(NEW)*
+- [ ] **C-003: Document versioning** — Alembic migration adds `document_version INT` + `previous_version_id UUID` to `clinical_documents`; ingestion creates new rows instead of overwriting — [004_document_versioning.py](backend/alembic/versions/004_document_versioning.py) *(NEW)*
+- [ ] **H-003: Audit log immutability** — Alembic migration adds PostgreSQL RLS denying DELETE/UPDATE on `audit_logs`; nightly export to S3 with Object Lock (6-year WORM) — [005_audit_log_rls.py](backend/alembic/versions/005_audit_log_rls.py) *(NEW)*
+- [ ] **H-002: Patient access accounting** — add `GET /patients/{id}/access-log` endpoint querying audit_logs by patient resource_id (HITECH §13405(c))
+- [ ] **A-002: AI coding audit trail** — log `AuditAction.AI_CODING_REQUEST` with prompt SHA-256 hash, model ID, confidence, and code count for every coding AI call
+- [ ] **I-003: Pin Docker image SHAs** — pin all base images to specific `@sha256:` digest in Dockerfiles; enable ECR image scanning
+- [ ] **HIPAA Security Risk Analysis** — document formal risk analysis per 45 CFR §164.308(a)(1)(ii)(A) *(Policy)*
+- [ ] **Designate HIPAA Security Officer** — assign and document per 45 CFR §164.308(a)(2) *(Business/Legal)*
+- [ ] **External penetration test** — schedule and conduct before any agency goes live at scale *(Security)*
+
+---
+
 ### 🟡 PHASE 2 — Intelligence (Month 4–6)
 
 **Goal:** ARIA gets smarter. Denial rates drop. Revenue lift becomes measurable.
@@ -435,23 +478,71 @@ All Phase 1 blockers have been resolved. The application is now runnable end-to-
 
 ## Current Sprint Priorities
 
-**Phase 1 + 2 sprint complete. Next phase targets Phase 2 remainder + Phase 3 prep.**
+**Active sprint: HIPAA Compliance Hardening — no real patient PHI until all CRITICAL items resolved.**
+
+See [COMPLIANCE.md](COMPLIANCE.md) for full finding details, regulation citations, and pre-production checklist.
+
+### 🔴 Compliance Sprint — Immediate (Production Blockers)
+
+| Status | Task | Finding | File(s) |
+|---|---|---|---|
+| 🔲 | Remove debug ADMIN role auto-grant; add production startup assertion | T-004 | [dependencies.py](backend/app/core/dependencies.py), [main.py](backend/app/main.py) |
+| 🔲 | Remove docker-compose default credentials (`:-ariapassword`) | I-001 | [docker-compose.yml](docker-compose.yml) |
+| 🔲 | Block direct Anthropic API in `APP_ENV=production` | T-010 | [bedrock_client.py](backend/app/services/bedrock_client.py) |
+| 🔲 | Create `phi_redactor.py`; apply to all exception log calls | T-007 | [phi_redactor.py](backend/app/services/phi_redactor.py) *(NEW)* |
+| 🔲 | Add JWKS cache TTL (24h) with asyncio lock | T-009 | [security.py](backend/app/core/security.py) |
+| 🔲 | Enforce TLS 1.2+ in FHIR + clearinghouse httpx clients | T-008 | [fhir_client.py](backend/app/services/fhir_client.py), [clearinghouse.py](backend/app/services/clearinghouse.py) |
+| 🔲 | Add `@audit_phi_access` decorator + apply to all PHI endpoints | T-005 | [audit_decorator.py](backend/app/core/audit_decorator.py) *(NEW)* |
+| 🔲 | Add immutable claim approval snapshot + audit log on `approve_claim` | C-001 | [claims.py](backend/app/api/v1/endpoints/claims.py) |
+| 🔲 | Chat endpoint: apply PHI minimizer + add UI disclaimer | A-003 | [chat.py](backend/app/api/v1/endpoints/chat.py), [ARIAChat.tsx](frontend/src/components/ARIAChat.tsx) |
+
+### 🟠 Compliance Sprint — Pre-Launch (Before First Real Patient)
+
+| Status | Task | Finding | File(s) |
+|---|---|---|---|
+| 🔲 | Create `kms_service.py`; encrypt FHIR secret before DB write | T-002 | [kms_service.py](backend/app/services/kms_service.py) *(NEW)*, [agencies.py](backend/app/api/v1/endpoints/agencies.py) |
+| 🔲 | Integrate AWS Secrets Manager for production credentials | T-003 | [config.py](backend/app/config.py) |
+| 🔲 | Migrate to encrypted AWS RDS; add `?ssl=require` to DATABASE_URL | T-001 | [database.py](backend/app/core/database.py), [docker-compose.yml](docker-compose.yml) |
+| 🔲 | Create `phi_minimizer.py`; apply before all AI calls (NLP + coding + denial) | A-001 | [phi_minimizer.py](backend/app/services/phi_minimizer.py) *(NEW)*, [nlp_engine.py](backend/app/services/nlp_engine.py), [coding_engine.py](backend/app/services/coding_engine.py) |
+| 🔲 | Configure Redis AUTH + TLS (ElastiCache in prod); add config validator | T-006 | [celery_app.py](backend/app/workers/celery_app.py), [config.py](backend/app/config.py) |
+| 🔲 | Add Docker network segmentation (`db-net` internal only) | I-002 | [docker-compose.yml](docker-compose.yml) |
+| 🔲 | Add CloudWatch anomaly detection middleware + alarms | H-001 | [anomaly_detection.py](backend/app/middleware/anomaly_detection.py) *(NEW)* |
+| 🔲 | ECS task definition: use Secrets Manager `secrets:` references | I-004 | Infrastructure (ECS task def) |
+| 🔲 | Sign AWS HIPAA BAA via AWS Artifact | — | Business/Legal |
+| 🔲 | Obtain BAA from Waystar clearinghouse | — | Business/Legal |
+
+### 🟡 Compliance Sprint — Phase 2 (First 60 Days)
+
+| Status | Task | Finding | File(s) |
+|---|---|---|---|
+| 🔲 | Add `approved_codes_snapshot` JSONB column to claims | C-002 | [003_approved_codes_snapshot.py](backend/alembic/versions/003_approved_codes_snapshot.py) *(NEW)* |
+| 🔲 | Add document version chain to `clinical_documents` | C-003 | [004_document_versioning.py](backend/alembic/versions/004_document_versioning.py) *(NEW)* |
+| 🔲 | Audit log RLS (deny DELETE/UPDATE) + S3 WORM archival | H-003 | [005_audit_log_rls.py](backend/alembic/versions/005_audit_log_rls.py) *(NEW)* |
+| 🔲 | Add `GET /patients/{id}/access-log` accounting endpoint | H-002 | [patients.py](backend/app/api/v1/endpoints/patients.py) |
+| 🔲 | Log AI coding requests to audit trail (prompt hash + metadata) | A-002 | [nlp_engine.py](backend/app/services/nlp_engine.py), [coding_engine.py](backend/app/services/coding_engine.py) |
+| 🔲 | Pin Docker base images to SHA256 digests | I-003 | [Dockerfile](backend/Dockerfile), [frontend/Dockerfile](frontend/Dockerfile) |
+| 🔲 | Conduct formal HIPAA Security Risk Analysis (document) | — | Policy/Documentation |
+| 🔲 | Designate HIPAA Security Officer | — | Business/Legal |
+| 🔲 | Commission external penetration test | — | Business/Security |
+
+### ✅ Previously Completed (Phase 1 + 2)
 
 | Status | Task | File(s) |
 |---|---|---|
 | ✅ | Generate Alembic initial migration + seed script | [001_initial_schema.py](backend/alembic/versions/001_initial_schema.py), [seed.py](backend/scripts/seed.py) |
 | ✅ | Fix patient deduplication in ingestion | [ingestion_worker.py](backend/app/workers/ingestion_worker.py) |
 | ✅ | Replace hardcoded `DEMO_AGENCY_ID` in frontend | [useAgencyId.ts](frontend/src/lib/useAgencyId.ts), dashboard pages |
-| ✅ | Wire Auth0 access token through frontend API calls | [useAuthenticatedApi.ts](frontend/src/lib/useAuthenticatedApi.ts) |
+| ✅ | Wire Cognito access token through frontend API calls | [useAuthenticatedApi.ts](frontend/src/lib/useAuthenticatedApi.ts) |
 | ✅ | Create `Appeal` database model + persist letters | [appeal.py](backend/app/models/appeal.py), [appeals.py](backend/app/api/v1/endpoints/appeals.py) |
 | ✅ | Configure full Celery Beat schedule | [celery_app.py](backend/app/workers/celery_app.py) |
 | ✅ | Reviewer override tracking + analytics (FR-055) | [reviewer_override.py](backend/app/models/reviewer_override.py), [analytics.py](backend/app/api/v1/endpoints/analytics.py) |
 | ✅ | Suggested Codes panel — backend + UI (FR-053) | [claims.py](backend/app/api/v1/endpoints/claims.py), [ClaimCard.tsx](frontend/src/components/verification/ClaimCard.tsx) |
 | ✅ | Real revenue lift from historical baseline | [analytics.py](backend/app/api/v1/endpoints/analytics.py), [agency.py](backend/app/models/agency.py) |
 | ✅ | OASIS-E cross-validation (FR-021) | [oasis_validator.py](backend/app/services/oasis_validator.py) |
+| ✅ | AuditLog model + AuditLogger service | [audit_log.py](backend/app/models/audit_log.py), [audit_logger.py](backend/app/services/audit_logger.py) |
+| ✅ | AWS Bedrock client adapter (HIPAA BAA compliant AI path) | [bedrock_client.py](backend/app/services/bedrock_client.py) |
 | 🔲 | Add tests for coding pipeline | `backend/tests/test_coding_pipeline.py` |
 | 🔲 | PDGM full implementation (real OASIS M-item functional scoring) | [coding_engine.py](backend/app/services/coding_engine.py) |
-| 🔲 | Historical baseline onboarding UI for admins | New settings page |
 | 🔲 | Real Waystar appeal submission | [appeals.py](backend/app/services/appeals.py) |
 
 ---
@@ -460,12 +551,21 @@ All Phase 1 blockers have been resolved. The application is now runnable end-to-
 
 These must never be broken in any code change:
 
+### Core Business Rules
 1. **Human approval is mandatory** — `submit_approved_claim` worker checks `claim.status == APPROVED` before proceeding. The approve endpoint is the only path to `APPROVED`. Never bypass this.
 2. **Every code must have `supporting_text`** — links to the clinical note sentence. Required for RAC audit defense.
 3. **Agency data isolation** — all DB queries filter by `agency_id`. Multi-tenancy is enforced at the query layer, not just the API layer.
-4. **Never log PHI** — no patient names, DOBs, MBIs, or MRNs in log output. Use IDs only.
-5. **CCI validation before queue** — all CPT combinations must pass CCI edit check in `coding_engine.py` before a claim enters `PENDING_REVIEW`.
-6. **Confidence threshold** — claims with `overall_confidence < 0.60` stay in `DRAFT`, not `PENDING_REVIEW` (see `ingestion_worker.py:481`).
+4. **CCI validation before queue** — all CPT combinations must pass CCI edit check in `coding_engine.py` before a claim enters `PENDING_REVIEW`.
+5. **Confidence threshold** — claims with `overall_confidence < 0.60` stay in `DRAFT`, not `PENDING_REVIEW` (see `ingestion_worker.py:481`).
+
+### HIPAA / HITECH Compliance Rules
+6. **Never log PHI** — no patient names, DOBs, MBIs, MRNs, or diagnosis codes tied to an identified patient in any log output. Use UUIDs only. Apply `phi_redactor.redact_exception(e)` before logging exception messages.
+7. **AI calls always go through Bedrock in production** — `USE_BEDROCK=true` must be set in all non-dev environments. Direct `api.anthropic.com` has no HIPAA BAA coverage. Enforced by startup assertion in `main.py`.
+8. **Minimize PHI before AI** — apply `phi_minimizer.minimize_for_ai()` to all clinical text before sending to any AI model. Strip names, DOBs, MBIs, MRNs. Retain clinical language only.
+9. **Every PHI endpoint must write an audit log** — any endpoint that reads or modifies patient data, claims, appeals, or clinical documents must call `AuditLogger.log()`. No exceptions. Use `@audit_phi_access` decorator.
+10. **Debug mode must never reach production** — `APP_ENV=production` triggers a startup assertion that `DEBUG=false`. The debug ADMIN bypass in `dependencies.py` is scoped to `APP_ENV=development` only.
+11. **FHIR secrets are encrypted in the database** — `fhir_client_secret_enc` must always be written via `kms_service.encrypt_secret()` and read via `kms_service.decrypt_secret()`. Never store the raw plaintext value.
+12. **No credentials in environment variables in production** — all secrets come from AWS Secrets Manager. `.env` files are for local development only and are in `.gitignore`.
 
 ---
 
@@ -496,6 +596,7 @@ Example: `MMHAH1` = Musculoskeletal + High Impairment + High Comorbidity + Commu
 
 ## Key Files Reference
 
+### Core Business Logic
 | File | Purpose |
 |---|---|
 | [coding_engine.py](backend/app/services/coding_engine.py) | Core AI coding — most critical business logic |
@@ -509,6 +610,22 @@ Example: `MMHAH1` = Musculoskeletal + High Impairment + High Comorbidity + Commu
 | [ClaimCard.tsx](frontend/src/components/verification/ClaimCard.tsx) | Core reviewer UI |
 | [api.ts](frontend/src/lib/api.ts) | Frontend API client |
 | [config.py](backend/app/config.py) | All env vars + feature flags |
+
+### Compliance & Security (HIPAA / HITECH / CMS)
+| File | Purpose | Status |
+|---|---|---|
+| [COMPLIANCE.md](COMPLIANCE.md) | Full compliance audit report, finding tracker, pre-production checklist | ✅ Created |
+| [audit_log.py](backend/app/models/audit_log.py) | Immutable audit trail model — tracks all PHI access | ✅ Complete |
+| [audit_logger.py](backend/app/services/audit_logger.py) | Async audit log writer service | ✅ Complete |
+| [audit_decorator.py](backend/app/core/audit_decorator.py) | `@audit_phi_access` decorator for PHI endpoints | 🔲 Needs creation (T-005) |
+| [kms_service.py](backend/app/services/kms_service.py) | AWS KMS encrypt/decrypt for FHIR secrets + field encryption | 🔲 Needs creation (T-002) |
+| [phi_redactor.py](backend/app/services/phi_redactor.py) | Regex PHI stripping for log messages + error handling | 🔲 Needs creation (T-007) |
+| [phi_minimizer.py](backend/app/services/phi_minimizer.py) | Strip direct identifiers from clinical text before AI calls | 🔲 Needs creation (A-001) |
+| [anomaly_detection.py](backend/app/middleware/anomaly_detection.py) | Breach detection: rate thresholds + CloudWatch alerts | 🔲 Needs creation (H-001) |
+| [http_client.py](backend/app/core/http_client.py) | TLS 1.2+ enforced httpx factory for external PHI transmission | 🔲 Needs creation (T-008) |
+| [bedrock_client.py](backend/app/services/bedrock_client.py) | AWS Bedrock adapter — HIPAA BAA compliant AI routing | ✅ Complete (enforce in prod) |
+| [security.py](backend/app/core/security.py) | Cognito JWT RS256 validation, RBAC, JWKS cache | ✅ Needs TTL fix (T-009) |
+| [dependencies.py](backend/app/core/dependencies.py) | FastAPI DI: agency scoping, role guards, debug bypass | ✅ Needs debug fix (T-004) |
 
 ---
 
