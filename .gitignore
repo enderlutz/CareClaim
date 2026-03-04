@@ -1,0 +1,171 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+pip-wheel-metadata/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# pytest
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Pyre type checker
+.pyre/
+
+# pyright
+pyrightconfig.json
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# IPython
+profile_default/
+ipython_config.py
+
+# pyenv
+.python-version
+
+# pipenv
+Pipfile.lock
+
+# poetry
+poetry.lock
+
+# celery
+celerybeat-schedule
+celerybeat.pid
+
+# spaCy models (downloaded at runtime)
+backend/models/
+
+# ===== Node / Next.js =====
+node_modules/
+.npm
+.eslintcache
+.next/
+out/
+build/
+.DS_Store
+*.pem
+
+# Debug logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Local env files
+.env*.local
+!.env.local.example
+!.env.example
+
+# Vercel
+.vercel
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+# ===== Environment / Secrets =====
+.env
+.env.local
+.env.production
+.env.staging
+*.pem
+*.key
+*.cert
+secrets/
+credentials.json
+service-account.json
+
+# ===== Docker =====
+.dockerignore
+
+# ===== AWS =====
+.aws/
+terraform.tfstate
+terraform.tfstate.backup
+*.tfvars
+.terraform/
+
+# ===== Database =====
+*.db
+*.sqlite
+*.sqlite3
+pgdata/
+
+# ===== IDE =====
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+
+# ===== OS =====
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+Desktop.ini
+
+# ===== Logs =====
+*.log
+logs/
+log/
+
+# ===== Alembic =====
+# Keep versions directory but ignore auto-generated files tracked elsewhere
+
+# ===== Test artifacts =====
+test-results/
+coverage/
+.nyc_output/
+
+# ===== Uploads (local dev) =====
+backend/uploads/
+backend/tmp/
